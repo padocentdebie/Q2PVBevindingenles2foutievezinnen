@@ -2,148 +2,478 @@
 <html lang="nl">
 <head>
     <meta charset="UTF-8">
-    <title>PV Bevindingen - Live Emulator</title>
-    <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-        import { getDatabase, ref, set, onValue, update, remove } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PD-Simulatie, PB Bevindingen les 2 | Dapperstraat, Amsterdam</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root { --police-blue: #003366; --gold: #FFD700; }
+        body { font-family: 'Segoe UI', sans-serif; height: 100vh; display: flex; flex-direction: column; overflow: hidden; background: #f4f7f9; }
+        .unit-view-locked { filter: grayscale(0.5) brightness(0.8) contrast(1.1); transition: all 1.5s ease; }
+        .unit-view-active { filter: grayscale(0) brightness(1) contrast(1); transition: all 1.5s ease; }
+        #foto-container { position: relative; background-size: cover; background-position: center; flex-grow: 1; background-color: #000; }
+        #canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+        #canvas .spoor-item.oc-drag { pointer-events: auto; cursor: move; }
+        .spoor-item { position: absolute; transform: translate(-50%, -50%); z-index: 10; width: 120px; user-select: none; }
+        .melding-unit { border-left: 5px solid var(--police-blue); background: white; padding: 12px; margin-bottom: 8px; font-size: 13px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        .melding-fb { border-left: 5px solid var(--gold); background: #fffde7; padding: 10px; margin-bottom: 8px; font-size: 12px; font-weight: bold; border-radius: 4px; }
+        .btn-main { background: var(--police-blue); color: white; padding: 12px; width: 100%; font-weight: bold; text-transform: uppercase; cursor: pointer; border-radius: 4px; }
+        .btn-oc-action { background: #e2e8f0; color: #1e293b; padding: 4px 8px; font-size: 9px; font-weight: 800; border-radius: 3px; border: 1px solid #cbd5e1; }
 
-        const firebaseConfig = {
-            apiKey: "AIzaSyA3_rzoZOWytlyAbYKKe_WuFlD8z2WvbX4",
-            authDomain: "aangifteq2les1.firebaseapp.com",
-            databaseURL: "https://aangifteq2les1-default-rtdb.europe-west1.firebasedatabase.app",
-            projectId: "aangifteq2les1",
-            storageBucket: "aangifteq2les1.firebasestorage.app",
-            messagingSenderId: "1071661084879",
-            appId: "1:1071661084879:web:ec81dfed806ad75a8847ba"
-        };
+        /* Scoped styling voor zinnenoefening */
+        .error-sentence { font-size: 1.25rem; color: #d63031; font-style: italic; margin-bottom: 20px; padding: 12px 16px; border-left: 5px solid #d63031; background: #fffafa; border-radius: 4px; }
+        #stickyContainer { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 15px; margin-top: 20px; }
+        .sticky-note { background: #ffeaa7; padding: 15px; border-radius: 5px; box-shadow: 2px 2px 5px rgba(0,0,0,0.2); transform: rotate(-1deg); text-align: left; animation: popIn 0.3s ease-out; color: #1e293b; font-size: 13px; }
+        .sticky-note:nth-child(even) { background: #81ecec; transform: rotate(1deg); }
+        @keyframes popIn { from { transform: scale(0); } to { transform: scale(1) rotate(-1deg); } }
+    </style>
+</head>
+<body class="m-0 text-slate-900">
 
-        const app = initializeApp(firebaseConfig);
-        const db = getDatabase(app);
+    <!-- Stap 1: Inlogscherm -->
+    <div id="page-login" class="fixed inset-0 bg-[#001a33] z-50 flex items-center justify-center p-4">
+        <div class="bg-white p-8 rounded-xl shadow-2xl w-full max-w-lg border-t-8 border-blue-900 text-center">
+            <h1 class="text-3xl font-black text-blue-900 mb-2 italic">CASUS 5</h1>
+            <p class="text-sm font-bold uppercase tracking-widest text-slate-500 mb-8">Dapperstraat, Amsterdam</p>
+            <input type="text" id="userName" placeholder="Roepnummer / Naam" class="w-full p-4 border-2 border-slate-200 rounded-lg mb-6 outline-none focus:border-blue-900 text-center text-xl font-bold">
+            
+            <div class="grid grid-cols-2 gap-4">
+                <button onclick="startApp('UNIT')" class="btn-main shadow-lg">Start Eenheid</button>
+                <button onclick="startApp('OC')" class="btn-main !bg-slate-700 shadow-lg">Start OC (Regie)</button>
+            </div>
+            <p class="mt-4 text-[10px] text-slate-400 uppercase italic">Standpunt wordt toegewezen door OC.</p>
+        </div>
+    </div>
 
-        const dataSet = [
-            { zin: "Deze stoep ligt anders door de straat als normaal een stoep.", img: "falldownviralhog.gif" },
-            { zin: "Gezien als je met je rug naar de straatzijde staat.", img: "hilarisch2.jpg" },
-            { zin: "Ik zag dat hij na een aantal winkels linksaf sloeg.", img: "missyperegrymstickit.gif" },
-            { zin: "Na het verlaten van de kiosk zag ik dat hij linksaf sloeg.", img: "hilarisch4.jpg" },
-            { zin: "Ik zag de jongen een sprong maken als gevolg van een vermoedelijke vlucht.", img: "jump.gif" },
-            { zin: "Hij wilde controleren of iemand hem zag.", img: "hilarisch2.jpg" },
-            { zin: "Eenmaal buiten zag ik dat de jongen linksaf was geslagen.", img: "hilarisch3.jpg" },
-            { zin: "Dat kon ik zien doordat hij één keer over zijn schouder naar het verkeer keek.", img: "hilarisch4.jpg" },
-            { zin: "Al bukkend zag ik dat hij met zijn linkerhand de krant opvouwde.", img: "hilarisch1.jpg" }
-        ];
+    <!-- Stap 2: Foutieve zinnen oefening (vóór instructiescherm) -->
+    <div id="page-zinnen" class="hidden fixed inset-0 bg-[#001a33] z-40 overflow-y-auto p-4 sm:p-8">
+        <div class="max-w-3xl mx-auto">
+            <div id="zinnen-welcome" class="text-center text-slate-300 text-xs mb-3"></div>
 
-        window.onload = () => {
-            const savedName = sessionStorage.getItem("studentName");
-            if (savedName) showApp(savedName);
-        };
+            <div class="bg-white p-6 sm:p-8 rounded-xl shadow-2xl border-t-8 border-blue-900 text-center">
+                <h2 class="text-xl font-bold text-blue-900 mb-1">Oefening: Zinnen verbeteren</h2>
+                <div id="stepCounter" class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-5">Vraag 1 / 9</div>
 
-        window.login = () => {
-            const name = document.getElementById('loginName').value.trim();
-            if (name) {
-                sessionStorage.setItem("studentName", name);
-                showApp(name);
-            }
-        };
+                <div id="displaySentence" class="error-sentence text-left"></div>
 
-        function showApp(name) {
-            document.getElementById('login-screen').style.display = 'none';
-            document.getElementById('app-screen').style.display = 'block';
-            document.getElementById('welcome-msg').innerText = "Ingelogd als: " + name;
+                <div class="flex flex-col sm:flex-row gap-2 mb-4">
+                    <input type="text" id="improvement" onkeydown="if(event.key==='Enter') submitAnswer()" placeholder="Schrijf de verbeterde zin..." class="p-3 border-2 border-slate-200 rounded-lg flex-grow outline-none focus:border-blue-900 text-sm">
+                    <button onclick="submitAnswer()" class="bg-[#00b894] hover:bg-[#00a383] text-white font-bold px-6 py-3 rounded-lg uppercase text-sm cursor-pointer">DEEL</button>
+                </div>
+
+                <div id="zinnen-admin" class="hidden flex flex-wrap justify-center gap-2 pt-3 border-t border-slate-100 mb-4">
+                    <button onclick="nextSentence()" class="bg-[#0984e3] text-white text-xs font-bold px-4 py-2 rounded uppercase cursor-pointer">Volgende dia</button>
+                    <button onclick="resetLesson()" class="bg-[#636e72] text-white text-xs font-bold px-4 py-2 rounded uppercase cursor-pointer">Reset les</button>
+                </div>
+
+                <button onclick="gaNaarInstructie()" class="btn-main shadow-lg">Verder naar Instructiescherm</button>
+            </div>
+
+            <div id="stickyContainer"></div>
+        </div>
+    </div>
+
+    <!-- Stap 3: Instructiescherm -->
+    <div id="page-info" class="hidden fixed inset-0 bg-[#001a33] z-40 flex items-center justify-center p-4">
+        <div class="bg-white p-8 rounded-xl shadow-2xl w-full max-w-2xl border-t-8 border-blue-900 max-h-[90vh] overflow-y-auto">
+            <h2 class="text-2xl font-bold text-blue-900 mb-6 text-center">Kaal en veranderlijk decor</h2>
+            
+            <div class="space-y-4 text-slate-700 text-sm sm:text-base leading-relaxed mb-8 bg-slate-50 p-5 rounded-lg border border-slate-200">
+                <p><strong class="font-bold text-slate-900">Kaal decor</strong>: tegenwoordige tijd</p>
+                <p><strong class="font-bold text-slate-900">Veranderlijk decor</strong>: verleden tijd</p>
+
+                <div>
+                    <p class="font-bold text-slate-900 mb-1">Beschrijf eerst jouw eigen positie:</p>
+                    <p>- adres: Ik bevond me op de ... straat,</p>
+                    <p>- met mijn rug naar ...</p>
+                    <p>- met mijn gezicht naar ...</p>
+                </div>
+
+                <p><strong class="font-bold text-slate-900">Trechteren</strong> van links naar rechts, van groot naar klein de elementen beschrijven.</p>
+
+                <p>
+                    <strong class="font-bold text-slate-900">Elementen decor</strong>: Links van mij <strong class="font-bold text-slate-900">staat</strong> op ongeveer vijf meter afstand een bord met het opschrift ... . Links van dat bord <strong class="font-bold text-slate-900">stond</strong> een groene kinderfiets met roze lintjes aan de handvatten. Op het trottoir dat links naast het geasfalteerde deel van de ... straat loopt, <strong class="font-bold text-slate-900">stond</strong> het voertuig witte Volkswagen Polo met kenteken AB - 12 - CD met de achterzijde naar de zijgevel van de Etos gericht.
+                </p>
+            </div>
+
+            <button onclick="startOefening()" class="btn-main shadow-lg">Start Oefening</button>
+        </div>
+    </div>
+
+    <!-- Stap 4: Oefening / Simulatiescherm -->
+    <div id="page-sim" class="hidden grid grid-cols-1 grid-rows-[45vh_1fr] lg:grid-cols-[1fr_420px] lg:grid-rows-1 h-screen">
+        <div id="foto-container" class="unit-view-locked">
+            <div id="canvas"></div>
+            <div id="status-label" class="absolute top-4 left-4 bg-black/70 text-white text-[10px] px-3 py-1.5 uppercase tracking-tighter font-black rounded border border-white/20">Initialiseren...</div>
+        </div>
+
+        <div class="bg-white border-l border-slate-200 flex flex-col h-full overflow-hidden shadow-2xl">
+            <div id="oc-panel" class="hidden p-4 bg-slate-100 border-b border-slate-300 space-y-3 max-h-[45vh] overflow-y-auto">
+                <div class="flex justify-between items-center text-[10px] font-black uppercase text-slate-500">
+                    <span>Regie Dashboard</span>
+                    <button onclick="resetSim()" class="text-red-600 hover:underline">Reset Data</button>
+                </div>
+
+                <div>
+                    <div class="text-[9px] font-black uppercase text-slate-500 mb-1">Teamleden (standpunten verdelen)</div>
+                    <div id="team-beheer" class="space-y-1.5"></div>
+                </div>
+
+                <div>
+                    <div class="text-[9px] font-black uppercase text-slate-500 mb-1">Sporen toevoegen</div>
+                    <div id="sporen-beheer" class="grid grid-cols-2 gap-1.5"></div>
+                </div>
+            </div>
+
+            <div id="livefeed" class="flex-grow p-4 overflow-y-auto bg-slate-50 space-y-3 flex flex-col-reverse"></div>
+
+            <div class="p-4 border-t border-slate-200 bg-white">
+                <textarea id="msgInput" rows="3" class="w-full p-3 border-2 border-slate-100 rounded-lg text-sm outline-none mb-2 focus:border-blue-900 transition-colors" placeholder="Beschrijf de vaste omgeving (Kaal Decor) conform protocol..."></textarea>
+                <button onclick="verstuurMelding()" class="btn-main">Verstuur naar Feed</button>
+            </div>
+        </div>
+    </div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/9.1.0/firebase-app.js";
+    import { getDatabase, ref, onValue, set, push, update, remove } from "https://www.gstatic.com/firebasejs/9.1.0/firebase-database.js";
+
+    const firebaseConfig = { 
+        apiKey: "AIzaSyB12mTMBnuxdC4W4htyFO_C7Dnh3maVKew", 
+        authDomain: "decoroefening.firebaseapp.com", 
+        databaseURL: "https://decoroefening-default-rtdb.europe-west1.firebasedatabase.app", 
+        projectId: "decoroefening" 
+    };
+    
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+    let myName, myVoornaam, myKey, myRole, myLoc;
+    let isVrijgegeven = false;
+    let latestSporen = {};
+    let currentZinStep = 0;
+
+    // Globale exports voor HTML onclick events
+    window.db = db; window.ref = ref; window.set = set; window.push = push; window.remove = remove;
+
+    const IMG_OC = 'eerstevanswindenstraatvanuitdapperstraat.png';
+    const IMG_TEGENOVER = 'dapperstraatvanuiteerstevanswindenstraat.png';
+
+    const sporenDef = [
+        { id: 'rem', name: 'REMSLEEP', img: 'remspoor.jpeg' },
+        { id: 'bloed', name: 'BLOED', img: 'bloedvegen.jpeg' },
+        { id: 'glas', name: 'GLASFRAGMENTEN', img: 'glasscherven.jpeg' },
+        { id: 'hout', name: 'HOUTSPLINTERS', img: 'braaksporen.jpeg' }
+    ];
+
+    const zinnenDataSet = [
+        "Deze stoep ligt anders door de straat als normaal een stoep.",
+        "Gezien als je met je rug naar de straatzijde staat.",
+        "Ik zag dat hij na een aantal winkels linksaf sloeg.",
+        "Na het verlaten van de kiosk zag ik dat hij linksaf sloeg.",
+        "Ik zag de jongen een sprong maken als gevolg van een vermoedelijke vlucht.",
+        "Hij wilde controleren of iemand hem zag.",
+        "Eenmaal buiten zag ik dat de jongen linksaf was geslagen.",
+        "Dat kon ik zien doordat hij één keer over zijn schouder naar het verkeer keek.",
+        "Al bukkend zag ik dat hij met zijn linkerhand de krant opvouwde."
+    ];
+
+    const safeKey = (s) => s.replace(/[.#$\[\]\/]/g, '_');
+
+    window.startApp = (role) => {
+        const n = document.getElementById('userName').value.trim();
+        if(!n) return alert("Voer naam/roepnummer in.");
+        myName = n;
+        myVoornaam = n.split(/\s+/)[0];
+        myKey = safeKey(n);
+        myRole = role;
+
+        if(myRole === 'OC') {
+            myLoc = IMG_OC;
+            document.getElementById('zinnen-admin').classList.remove('hidden');
+        } else {
+            myLoc = null;
+            set(ref(db, 'units/' + myKey), { voornaam: myVoornaam, standpunt: '' });
         }
 
-        window.nextSentence = () => {
-            onValue(ref(db, 'currentStep'), (snapshot) => {
-                const current = snapshot.val() || 0;
-                const next = (current + 1) % dataSet.length;
-                update(ref(db), { currentStep: next });
-                remove(ref(db, 'answers')); 
-            }, { onlyOnce: true });
-        };
+        document.getElementById('zinnen-welcome').innerText = "Ingelogd als: " + myVoornaam;
+        document.getElementById('page-login').classList.add('hidden');
+        document.getElementById('page-zinnen').classList.remove('hidden');
+        startZinnenListeners();
+    };
 
-        window.resetLesson = () => {
-            if(confirm("Database wissen voor de hele groep? Studenten blijven ingelogd.")) {
-                set(ref(db), { currentStep: 0, answers: {} });
-            }
-        };
+    window.submitAnswer = () => {
+        const input = document.getElementById('improvement');
+        const text = input.value.trim();
+        if(!text) return;
+        set(ref(db, 'taal/answers/' + myKey), {
+            student: myVoornaam,
+            text: text
+        });
+        input.value = "";
+    };
 
-        window.submitAnswer = () => {
-            const name = sessionStorage.getItem("studentName");
-            const text = document.getElementById('improvement').value.trim();
-            if(!text) return;
-            
-            set(ref(db, 'answers/' + name.replace(/\s+/g, '_')), {
-                student: name,
-                text: text
-            });
-            document.getElementById('improvement').value = "";
-        };
+    window.nextSentence = () => {
+        const next = (currentZinStep + 1) % zinnenDataSet.length;
+        set(ref(db, 'taal'), { currentStep: next, answers: null });
+    };
 
-        onValue(ref(db, 'currentStep'), (snapshot) => {
-            const step = snapshot.val() || 0;
-            document.getElementById('displaySentence').innerText = dataSet[step].zin;
-            document.getElementById('humorImage').src = dataSet[step].img;
-            document.getElementById('stepCounter').innerText = `Vraag ${step + 1} / ${dataSet.length}`;
+    window.resetLesson = () => {
+        if(confirm("Taaloefening wissen voor de hele groep? Studenten blijven ingelogd.")) {
+            set(ref(db, 'taal'), { currentStep: 0, answers: null });
+        }
+    };
+
+    window.gaNaarInstructie = () => {
+        document.getElementById('page-zinnen').classList.add('hidden');
+        document.getElementById('page-info').classList.remove('hidden');
+    };
+
+    function startZinnenListeners() {
+        onValue(ref(db, 'taal/currentStep'), (snapshot) => {
+            currentZinStep = snapshot.val() || 0;
+            if(currentZinStep >= zinnenDataSet.length) currentZinStep = 0;
+            document.getElementById('displaySentence').innerText = zinnenDataSet[currentZinStep];
+            document.getElementById('stepCounter').innerText = `Vraag ${currentZinStep + 1} / ${zinnenDataSet.length}`;
         });
 
-        onValue(ref(db, 'answers'), (snapshot) => {
+        onValue(ref(db, 'taal/answers'), (snapshot) => {
             const container = document.getElementById('stickyContainer');
             container.innerHTML = "";
             const data = snapshot.val();
-            if (data) {
+            if(data) {
                 Object.values(data).forEach(ans => {
                     const note = document.createElement('div');
                     note.className = 'sticky-note';
-                    note.innerHTML = `<strong>${ans.student}</strong><p>${ans.text}</p>`;
+                    const strong = document.createElement('strong');
+                    strong.innerText = ans.student;
+                    const p = document.createElement('p');
+                    p.className = 'mt-1';
+                    p.innerText = ans.text;
+                    note.appendChild(strong);
+                    note.appendChild(p);
                     container.appendChild(note);
                 });
             }
         });
-    </script>
-    <style>
-        body { font-family: 'Segoe UI', sans-serif; background: #dfe6e9; padding: 20px; text-align: center; }
-        .box { background: white; padding: 25px; border-radius: 15px; box-shadow: 0 5px 15px rgba(0,0,0,0.1); max-width: 800px; margin: auto; }
-        #app-screen { display: none; }
-        .image-container { width: 100%; height: 300px; overflow: hidden; border-radius: 10px; margin-bottom: 15px; background: #eee; display: flex; align-items: center; justify-content: center; }
-        .image-container img { max-width: 100%; max-height: 100%; object-fit: contain; }
-        .error-sentence { font-size: 1.4em; color: #d63031; font-style: italic; margin-bottom: 20px; padding: 10px; border-left: 5px solid red; background: #fffafa; }
-        .controls { display: flex; gap: 10px; }
-        input { padding: 12px; border: 2px solid #bdc3c7; border-radius: 8px; flex-grow: 1; }
-        button { padding: 12px 20px; border-radius: 8px; border: none; cursor: pointer; font-weight: bold; transition: 0.2s; }
-        button:active { transform: scale(0.95); }
-        .btn-main { background: #00b894; color: white; }
-        #stickyContainer { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 15px; margin-top: 25px; }
-        .sticky-note { background: #ffeaa7; padding: 15px; border-radius: 5px; box-shadow: 2px 2px 5px rgba(0,0,0,0.1); transform: rotate(-1deg); text-align: left; animation: popIn 0.3s ease-out; }
-        @keyframes popIn { from { transform: scale(0); } to { transform: scale(1) rotate(-1deg); } }
-        .sticky-note:nth-child(even) { background: #81ecec; transform: rotate(1deg); }
-        .admin-box { position: fixed; bottom: 15px; right: 15px; display: flex; gap: 5px; opacity: 0.8; }
-        .admin-box:hover { opacity: 1; }
-    </style>
-</head>
-<body>
-    <div id="login-screen" class="box" style="margin-top: 100px;">
-        <h1>PV-Training Inloggen</h1>
-        <p>Voer je voornaam in om deel te nemen.</p>
-        <input type="text" id="loginName" placeholder="Voornaam">
-        <button class="btn-main" onclick="login()">START</button>
-    </div>
+    }
 
-    <div id="app-screen">
-        <div id="welcome-msg" style="margin-bottom: 10px; font-size: 0.9em; color: #636e72;"></div>
-        <div class="box">
-            <h4 id="stepCounter">...</h4>
-            <div class="image-container"><img id="humorImage" src=""></div>
-            <div class="error-sentence" id="displaySentence"></div>
-            <div class="controls">
-                <input type="text" id="improvement" placeholder="Schrijf de verbeterde zin...">
-                <button class="btn-main" onclick="submitAnswer()">DEEL</button>
-            </div>
-        </div>
-        <div id="stickyContainer"></div>
-    </div>
+    window.startOefening = () => {
+        document.getElementById('page-info').classList.add('hidden');
+        document.getElementById('page-sim').classList.remove('hidden');
 
-    <div class="admin-box">
-        <button onclick="nextSentence()" style="background: #0984e3; color: white;">VOLGENDE DIA</button>
-        <button onclick="resetLesson()" style="background: #636e72; color: white;">RESET LES</button>
-    </div>
+        if(myRole === 'UNIT') {
+            document.getElementById('status-label').innerText = "Wachten op standpunttoewijzing door OC...";
+        } else {
+            document.getElementById('foto-container').style.backgroundImage = `url('${IMG_OC}')`;
+            document.getElementById('oc-panel').classList.remove('hidden');
+            document.getElementById('foto-container').classList.replace('unit-view-locked', 'unit-view-active');
+            document.getElementById('status-label').innerText = "Regie Modus: Standpunt vanuit Dapperstraat";
+            const div = document.getElementById('sporen-beheer');
+            div.innerHTML = '';
+            sporenDef.forEach(s => {
+                const b = document.createElement('button');
+                b.innerText = s.name;
+                b.className = 'bg-white border border-slate-300 p-2 text-[9px] font-black uppercase';
+                b.onclick = () => set(ref(db, 'sporen/' + s.id), { x: 50, y: 50, r: 0 });
+                div.appendChild(b);
+            });
+        }
+        startListeners();
+    };
+
+    window.verstuurMelding = () => {
+        const input = document.getElementById('msgInput');
+        if(!input.value.trim()) return;
+        const locLabel = myLoc === IMG_OC ? 'Vanuit Dapperstraat' : (myLoc === IMG_TEGENOVER ? 'Vanuit 1e v. Swinden' : 'Nog geen standpunt');
+        push(ref(db, 'feed'), { sender: myKey, voornaam: myVoornaam, msg: input.value.trim(), role: 'UNIT', loc: locLabel });
+        input.value = '';
+    };
+
+    function renderSporen() {
+        document.querySelectorAll('.spoor-item').forEach(e => e.remove());
+        if(myRole === 'UNIT' && !myLoc) return;
+
+        const isSpiegelbeeld = (myRole === 'UNIT' && myLoc === IMG_TEGENOVER);
+
+        Object.keys(latestSporen).forEach(id => {
+            const pos = latestSporen[id];
+            const sDef = sporenDef.find(x => x.id === id);
+            if(pos && sDef) {
+                const div = document.createElement('div');
+                div.className = myRole === 'OC' ? 'spoor-item oc-drag' : 'spoor-item';
+
+                const drawX = isSpiegelbeeld ? (100 - pos.x) : pos.x;
+                div.style.left = drawX + '%';
+                div.style.top = pos.y + '%';
+                div.style.transform = isSpiegelbeeld
+                    ? `translate(-50%, -50%) scaleX(-1) rotate(${pos.r}deg)`
+                    : `translate(-50%, -50%) rotate(${pos.r}deg)`;
+
+                const img = document.createElement('img');
+                img.src = sDef.img;
+                img.alt = sDef.name;
+                img.className = 'w-full h-auto block pointer-events-none select-none';
+                img.draggable = false;
+                div.appendChild(img);
+
+                document.getElementById('canvas').appendChild(div);
+                if(myRole === 'OC') setupInteractie(div, id, pos.r);
+            }
+        });
+    }
+
+    function startListeners() {
+        if(myRole === 'OC') {
+            onValue(ref(db, 'units'), (snap) => {
+                const teamDiv = document.getElementById('team-beheer');
+                teamDiv.innerHTML = '';
+                const units = snap.val() || {};
+                const keys = Object.keys(units);
+                if(keys.length === 0) {
+                    teamDiv.innerHTML = '<div class="text-[11px] text-slate-400 italic">Nog geen eenheden ingelogd...</div>';
+                    return;
+                }
+                keys.forEach(k => {
+                    const u = units[k];
+                    if(!u) return;
+                    const row = document.createElement('div');
+                    row.className = 'flex items-center justify-between gap-2 bg-white p-2 rounded border border-slate-200';
+
+                    const nameSpan = document.createElement('span');
+                    nameSpan.className = 'text-xs font-bold text-slate-800 truncate';
+                    nameSpan.innerText = u.voornaam || k;
+
+                    const btnBox = document.createElement('div');
+                    btnBox.className = 'flex gap-1 shrink-0';
+
+                    const b1 = document.createElement('button');
+                    b1.innerText = 'Dapperstr.';
+                    b1.className = u.standpunt === IMG_OC
+                        ? 'btn-oc-action !bg-blue-900 !text-white'
+                        : 'btn-oc-action';
+                    b1.onclick = () => update(ref(db, 'units/' + k), { standpunt: IMG_OC });
+
+                    const b2 = document.createElement('button');
+                    b2.innerText = '1e v. Swinden';
+                    b2.className = u.standpunt === IMG_TEGENOVER
+                        ? 'btn-oc-action !bg-blue-900 !text-white'
+                        : 'btn-oc-action';
+                    b2.onclick = () => update(ref(db, 'units/' + k), { standpunt: IMG_TEGENOVER });
+
+                    btnBox.appendChild(b1);
+                    btnBox.appendChild(b2);
+                    row.appendChild(nameSpan);
+                    row.appendChild(btnBox);
+                    teamDiv.appendChild(row);
+                });
+            });
+        } else {
+            onValue(ref(db, 'units/' + myKey + '/standpunt'), (snap) => {
+                const assigned = snap.val();
+                if(assigned) {
+                    myLoc = assigned;
+                    document.getElementById('foto-container').style.backgroundImage = `url('${myLoc}')`;
+                    if(!isVrijgegeven) {
+                        const standpuntNaam = myLoc === IMG_OC ? 'Vanuit Dapperstraat' : 'Vanuit 1e Van Swindenstraat';
+                        document.getElementById('status-label').innerText = `Standpunt: ${standpuntNaam} (Kaal Decor)`;
+                    }
+                    renderSporen();
+                }
+            });
+        }
+
+        onValue(ref(db, 'feed'), (snap) => {
+            const feed = document.getElementById('livefeed'); feed.innerHTML = '';
+            snap.forEach(c => {
+                const m = c.val();
+                if(myRole === 'OC' || m.sender === myKey || m.target === myKey) {
+                    const div = document.createElement('div');
+                    div.className = m.role === 'UNIT' ? 'melding-unit' : 'melding-fb';
+
+                    const header = document.createElement('div');
+                    header.className = 'text-[9px] font-black text-blue-900 mb-1 uppercase';
+                    const displayNaam = (m.role === 'OC' || m.sender === 'OC') ? 'OC' : (m.voornaam || m.sender);
+                    header.innerText = displayNaam + ' ';
+                    if(m.loc) {
+                        const locSpan = document.createElement('span');
+                        locSpan.className = 'text-blue-600 bg-blue-50 px-1 ml-2 border border-blue-200';
+                        locSpan.innerText = `[${m.loc}]`;
+                        header.appendChild(locSpan);
+                    }
+
+                    const body = document.createElement('div');
+                    body.innerText = m.msg;
+
+                    div.appendChild(header);
+                    div.appendChild(body);
+
+                    if(myRole === 'OC' && m.role === 'UNIT') {
+                        const bBox = document.createElement('div');
+                        bBox.className = "flex gap-2 mt-2 pt-2 border-t border-slate-100";
+
+                        const checkBtn = document.createElement('button');
+                        checkBtn.className = "btn-oc-action";
+                        checkBtn.innerText = "CHECK";
+                        checkBtn.onclick = () => push(ref(window.db, 'feed'), { sender: 'OC', target: m.sender, msg: 'CHECK OK', role: 'FB' });
+
+                        const vrijBtn = document.createElement('button');
+                        vrijBtn.className = "btn-oc-action bg-green-600 text-white uppercase";
+                        vrijBtn.innerText = "Vrijgeven";
+                        vrijBtn.onclick = () => set(ref(window.db, 'vrijgave/' + m.sender), true);
+
+                        bBox.appendChild(checkBtn);
+                        bBox.appendChild(vrijBtn);
+                        div.appendChild(bBox);
+                    }
+                    feed.appendChild(div);
+                }
+            });
+        });
+
+        onValue(ref(db, 'vrijgave/' + myKey), (snap) => {
+            if(snap.val()) {
+                isVrijgegeven = true;
+                document.getElementById('foto-container').classList.replace('unit-view-locked', 'unit-view-active');
+                document.getElementById('status-label').innerText = "Status: Veranderlijk Decor (Vrijgegeven)";
+                document.getElementById('status-label').className = "absolute top-4 left-4 bg-green-700 text-white text-[10px] px-3 py-1.5 uppercase tracking-tighter font-black rounded border border-white/20";
+                document.getElementById('msgInput').placeholder = "Beschrijf nu de sporen en veranderlijke zaken (Verleden tijd)...";
+            }
+        });
+
+        onValue(ref(db, 'sporen'), (snap) => {
+            latestSporen = snap.val() || {};
+            renderSporen();
+        });
+    }
+
+    function setupInteractie(div, id, r) {
+        div.onmousedown = (e) => {
+            if(e.button !== 0) return;
+            e.preventDefault();
+            let finalX = parseFloat(div.style.left);
+            let finalY = parseFloat(div.style.top);
+            let moved = false;
+            const move = (ev) => {
+                moved = true;
+                const rect = document.getElementById('foto-container').getBoundingClientRect();
+                finalX = Math.max(0, Math.min(100, ((ev.clientX - rect.left) / rect.width) * 100));
+                finalY = Math.max(0, Math.min(100, ((ev.clientY - rect.top) / rect.height) * 100));
+                div.style.left = finalX + '%';
+                div.style.top = finalY + '%';
+            };
+            const up = () => {
+                document.removeEventListener('mousemove', move);
+                document.removeEventListener('mouseup', up);
+                if(moved) {
+                    update(ref(db, 'sporen/' + id), { x: finalX, y: finalY });
+                }
+            };
+            document.addEventListener('mousemove', move);
+            document.addEventListener('mouseup', up);
+        };
+        div.oncontextmenu = (e) => { e.preventDefault(); update(ref(db, 'sporen/' + id), { r: (r + 45) % 360 }); };
+    }
+
+    window.resetSim = () => { if(confirm("Data wissen?")) { remove(ref(db, 'sporen')); remove(ref(db, 'feed')); remove(ref(db, 'vrijgave')); remove(ref(db, 'units')); location.reload(); }};
+</script>
 </body>
 </html>
